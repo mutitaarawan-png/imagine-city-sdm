@@ -50,21 +50,128 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   inset: 0;
   z-index: 0;
   overflow: hidden;
-  filter: grayscale(var(--gray)) brightness(calc(1 - var(--gray) * 0.25));
-  transition: filter 1.6s ease;
 }
+/* เมืองเทา/มีสี: ชั้นล่างเป็นภาพเทา ชั้นบนเป็นภาพสี แล้วปรับความทึบของชั้นบน
+   (เปลี่ยนแค่ opacity ลื่นกว่าเปลี่ยน filter ทุกเฟรมบนมือถือ) */
+.world__layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition: transform 0.6s ease-out;
+}
+.world__layer--gray { filter: grayscale(1) brightness(0.75); }
+.world__layer--color {
+  opacity: calc(1 - var(--gray));
+  transition: transform 0.6s ease-out, opacity 1.6s ease;
+  will-change: opacity, transform;
+}
+.world.is-draining .world__layer--color { transition: transform 0.6s ease-out, opacity 2.4s ease-in-out; }
 
-/* ภาพฉากหลังที่กลุ่มวาด: ขยายเผื่อขอบไว้เล็กน้อยสำหรับเอฟเฟกต์ parallax */
+/* กล้อง: JS กำหนดขนาดภาพและตำแหน่ง (ซูม/เลื่อนตามบท) */
+.world__cam {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  transition: transform var(--cam-dur, 1.8s) cubic-bezier(0.45, 0, 0.2, 1);
+  will-change: transform;
+  backface-visibility: hidden;
+}
 .world__bg {
   position: absolute;
-  top: -3%;
-  left: -3%;
-  width: 106%;
-  height: 106%;
+  left: 0;
+  top: 0;
+  display: block;
   object-fit: cover;
-  object-position: 50% 100%; /* มือถือ: ยึดด้านล่างของภาพไว้ ให้เห็นตึกกับเมฆ */
-  transition: transform 0.6s ease-out;
-  will-change: transform;
+  transition: opacity 1.2s ease;
+}
+/* ฉากที่วาดเพิ่มของแต่ละบท: ค่อย ๆ จางขึ้นมาทับฉากเดิม */
+.world__bg--alt { opacity: 0; }
+.world__bg--alt.is-on { opacity: 1; }
+.world__bg--alt:not([src]) { display: none; }
+
+/* ชั้นซ้อนบนท้องฟ้าของกลุ่ม: ดาวตก + ข้อความ (โชว์เฉพาะตอนฉากเปิด) */
+.world__sky {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.8s ease;
+}
+.world.is-sky .world__sky { opacity: 1; }
+
+/* ดาวตก + ข้อความบนฟ้า (โชว์ตอนกล้องเงยขึ้นฟ้า) */
+.shoot {
+  position: absolute;
+  width: 160px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 248, 214, 0), #fff8d6);
+  opacity: 0;
+  transform: rotate(-28deg);
+  filter: drop-shadow(0 0 6px #fff3b0);
+}
+.shoot--1 { top: 18%; left: 8%; }
+.shoot--2 { top: 34%; left: 46%; width: 120px; }
+.shoot--3 { top: 10%; left: 62%; width: 200px; }
+.world.is-sky .shoot { animation: shoot 1.1s ease-out forwards; }
+.world.is-sky .shoot--1 { animation-delay: 0.5s; }
+.world.is-sky .shoot--2 { animation-delay: 1s; }
+.world.is-sky .shoot--3 { animation-delay: 1.35s; }
+@keyframes shoot {
+  0% { opacity: 0; translate: 0 0; }
+  15% { opacity: 1; }
+  100% { opacity: 0; translate: 260px 140px; }
+}
+.sky__caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 42%;
+  text-align: center;
+  font-family: var(--font-head);
+  font-size: clamp(1.2rem, 4.6vw, 2rem);
+  color: #fff8e8;
+  text-shadow: 0 0 18px rgba(240, 85, 184, 0.7);
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.sky__caption span {
+  display: block;
+  font-size: 0.7em;
+  letter-spacing: 0.2em;
+  color: #f1c84a;
+  margin-bottom: 4px;
+}
+.world.is-sky .sky__caption { opacity: 1; transition-delay: 0.9s; }
+@media (prefers-reduced-motion: reduce) { .world.is-sky .shoot { animation: none; } }
+
+/* เอฟเฟกต์ซ้อนบนฉาก: มืดแวบตอนเปลี่ยนบท + แสงไฟงานเทศกาล */
+.world__fx {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 1.4s ease;
+  background:
+    radial-gradient(circle at 18% 70%, rgba(241, 200, 74, 0.35), transparent 22%),
+    radial-gradient(circle at 42% 62%, rgba(240, 85, 184, 0.3), transparent 20%),
+    radial-gradient(circle at 66% 72%, rgba(157, 218, 120, 0.28), transparent 20%),
+    radial-gradient(circle at 86% 60%, rgba(162, 217, 253, 0.3), transparent 22%);
+}
+.world.fx-festival .world__fx { opacity: 1; animation: festival 3s ease-in-out infinite alternate; }
+@keyframes festival { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(40deg) brightness(1.15); } }
+.world__fx.is-cut { animation: cut 1s ease; }
+.world.fx-festival .world__fx.is-cut { animation: cut 1s ease, festival 3s ease-in-out 1s infinite alternate; }
+@keyframes cut {
+  0% { opacity: 0; background: #0b0620; }
+  35% { opacity: 0.85; background: #0b0620; }
+  100% { opacity: 0; background: #0b0620; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world__sky::before, .world__sky::after, .world.fx-festival .world__fx { animation: none; }
 }
 
 /* =========================================================
@@ -205,7 +312,7 @@ body.on-cover .hud { opacity: 0; pointer-events: none; }
 .stage { transition: opacity 0.8s ease; }
 
 /* สีไหลหายช้า ๆ ตอนกดเริ่ม */
-.world.is-draining { transition: filter 2.2s ease-in-out; }
+
 
 /* =========================================================
    แถบบน
@@ -741,11 +848,23 @@ body.on-cover .hud { opacity: 0; pointer-events: none; }
 .poster__keys { font-family: var(--font-head); font-weight: 500; font-size: 1.05rem; color: var(--deep); }
 .poster__line { width: 46%; margin: 12px auto 14px; border: 0; border-top: 2px solid var(--c); opacity: 0.9; }
 .poster__desc { font-size: 0.86rem; line-height: 1.8; color: #6a6080; margin-bottom: 10px; }
-.poster__bottom { display: flex; align-items: flex-end; gap: 10px; margin-top: 8px; text-align: left; }
-.poster__careers { flex: 1; border-left: 3px solid var(--c); padding-left: 12px; }
+.poster__bottom { margin-top: 10px; text-align: center; }
+.poster__careers-title { font-family: var(--font-head); font-weight: 600; font-size: 1rem; color: var(--deep); margin-bottom: 8px; }
+.poster__careers { display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.poster__row { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+.career {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--deep);
+  background: color-mix(in srgb, var(--c) 18%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--c) 50%, transparent);
+}
 .poster__careers h3 { font-family: var(--font-head); font-weight: 600; font-size: 0.98rem; color: var(--deep); margin-bottom: 4px; }
 .poster__careers ul { list-style: none; font-size: 0.82rem; line-height: 1.75; color: #5d5470; }
-.poster__major { font-size: 0.8rem; color: var(--deep); margin-top: 6px; font-family: var(--font-head); }
+.poster__major { font-size: 0.8rem; color: var(--deep); margin-top: 12px; font-family: var(--font-head); }
 .poster__pose { width: 34%; max-width: 140px; transform: rotate(6deg); filter: drop-shadow(0 6px 10px rgba(60, 30, 90, 0.2)); }
 
 /* =========================================================
@@ -915,3 +1034,20 @@ button, .chip, .choice, .item { -webkit-tap-highlight-color: transparent; }
 @keyframes item-bob { 50% { translate: 0 -5px; } }
 @media (max-width: 480px) { .poster__items { width: 30%; } }
 .btn:disabled { opacity: 0.6; cursor: default; }
+
+/* ของติดตัว: วางข้างเท้าตัวละคร */
+.poster__chars { position: relative; }
+.poster__chars .poster__items {
+  position: absolute;
+  right: 2%;
+  bottom: -4px;
+  width: 26%;
+  max-width: 116px;
+}
+.poster__chars .poster__items.is-pair { right: auto; left: 0; width: 100%; max-width: none; height: 30%; aspect-ratio: auto; pointer-events: none; }
+.poster__chars .poster__items.is-pair .poster__item { width: auto; height: 100%; aspect-ratio: 1; }
+.poster__chars .poster__items.is-pair .poster__item:first-child { inset: auto auto 0 0; }
+.poster__chars .poster__items.is-pair .poster__item:last-child { inset: auto 0 0 auto; }
+@media (max-width: 480px) {
+  .career { font-size: 0.72rem; padding: 4px 10px; }
+}

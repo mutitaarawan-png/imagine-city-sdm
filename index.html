@@ -24,16 +24,30 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Kodchasan:wght@400;500;600;700&family=Mali:wght@400;500;600&display=swap" rel="stylesheet">
 
-  <link rel="stylesheet" href="style.css?v=23">
+  <link rel="stylesheet" href="style.css?v=32">
 </head>
 <body>
 
   <!-- ===== โลกด้านหลัง: ภาพฉากเมืองที่กลุ่มวาด (เริ่มเป็นสีเทา แล้วสีค่อย ๆ กลับมา) ===== -->
   <div class="world" id="world" aria-hidden="true">
-    <img class="world__bg" id="worldBg"
-         src="images/bg.webp"
-         srcset="images/bg.webp 1920w, images/bg-2x.webp 2560w"
-         sizes="100vw" alt="">
+    <!-- ท้องฟ้า (วาดด้วยโค้ด) ใช้ตอนกล้องเงยขึ้นฟ้าในฉากเปิด -->
+    <div class="world__sky" id="worldSky">
+      <span class="shoot shoot--1"></span><span class="shoot shoot--2"></span><span class="shoot shoot--3"></span>
+      <p class="sky__caption"><span>23:00</span>คืนสุดท้าย ก่อนสีจะหายไป</p>
+    </div>
+    <!-- กล้อง: ซูม/เลื่อนไปยังมุมต่าง ๆ ของเมืองตามบท -->
+    <div class="world__cam" id="worldCam">
+      <!-- ชั้นล่าง: เมืองสีเทา (JS ก๊อปภาพมาใส่) / ชั้นบน: เมืองสีจริง ค่อย ๆ จางขึ้นตามคะแนน -->
+      <div class="world__layer world__layer--gray" id="worldGray"></div>
+      <div class="world__layer world__layer--color" id="worldColor">
+        <img class="world__bg" id="worldBg"
+             src="images/bg.webp"
+             srcset="images/bg.webp 1920w, images/bg-2x.webp 2560w"
+             sizes="100vw" alt="">
+        <img class="world__bg world__bg--alt" id="worldBgAlt" alt="">
+      </div>
+    </div>
+    <div class="world__fx" id="worldFx"></div>
   </div>
 
   <!-- ===== หน้าปก (ก่อนเริ่มเกม) ===== -->
@@ -88,6 +102,6 @@
   <!-- กล่องดูคะแนน สำหรับทีมทดสอบ: เปิดด้วยการเติม ?debug ท้าย URL -->
   <div class="debug" id="debug" hidden></div>
 
-  <script src="script.js?v=23"></script>
+  <script src="script.js?v=32"></script>
 </body>
 </html>

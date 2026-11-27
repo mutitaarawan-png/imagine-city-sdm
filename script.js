@@ -19,7 +19,7 @@ const CONFIG = {
   MIX_GAP: 1,                // ห่างกันไม่เกินกี่คะแนนถึงขึ้นผลลัพธ์ผสม
   DISTRICT_GAP: 1,           // ห่างกันไม่เกินกี่คะแนนถึงพาไปย่านที่สองด้วย
   UNI_URL: "https://www.spu.ac.th/", // ลิงก์เว็บมหาวิทยาลัย (ปุ่มหน้าผลลัพธ์)
-  SUBSCRIBE_URL: "https://www.facebook.com/SPUsripatumuniversity", // ลิงก์ "สมัครรับข่าวสาร"
+  SUBSCRIBE_URL: "https://www.facebook.com/sdmspu", // เพจ School of Digital Media // ลิงก์ "สมัครรับข่าวสาร"
   START_HOUR: 23,            // นาฬิกาเริ่มที่ 23:00
   MINUTES_PER_SCENE: 5,      // ตอบหนึ่งฉาก นาฬิกาเดิน 5 นาที
   SHARE_URL: "imagine-city-pearl.vercel.app", // ลิงก์เว็บ (โผล่ท้ายการ์ดแชร์)
@@ -109,6 +109,13 @@ const TITLE_BREAKS = Object.fromEntries([
   "นักเล่าเรื่อง|ด้วยภาพยนตร์", "นักสร้างสนามเล่น|ให้คนมารวมกัน",
 ].map(t => [t.replace("|", ""), t.split("|")]));
 const titleChunks = t => TITLE_BREAKS[t] || [t];
+// แบ่งอาชีพเป็นแถว แถวละไม่เกิน 3 อาชีพ (เช่น 5 อาชีพ = 3 + 2)
+const careerRows = list => {
+  const rows = [];
+  const per = list.length === 4 ? 2 : 3;
+  for (let i = 0; i < list.length; i += per) rows.push(list.slice(i, i + per));
+  return rows;
+};
 const titleHTML = t => titleChunks(t).map(w => `<span class="nowrap">${w}</span>`).join("<wbr>");
 
 /* ---------- 3. เนื้อเรื่องและคำถาม ---------- */
@@ -1138,18 +1145,36 @@ async function makeShareCard(noImages = false) {
   // ตัวละคร
   const imgs = noImages ? [] : (await Promise.all(d.codes.map(cd => loadImage(MAJORS[cd].image)))).filter(Boolean);
   const charTop = y - 10;
+  let charSize = 0;
   if (imgs.length === 2) {
-    const size = 420;
-    c.drawImage(imgs[0], W / 2 - size + 30, charTop, size, size);
-    c.drawImage(imgs[1], W / 2 - 30, charTop, size, size);
-    y = charTop + size;
+    charSize = 420;
+    c.drawImage(imgs[0], W / 2 - charSize + 30, charTop, charSize, charSize);
+    c.drawImage(imgs[1], W / 2 - 30, charTop, charSize, charSize);
+    y = charTop + charSize;
   } else if (imgs.length === 1) {
-    const size = t.lines.length > 1 ? 460 : 520;
-    c.drawImage(imgs[0], W / 2 - size / 2, charTop, size, size);
-    y = charTop + size;
+    charSize = t.lines.length > 1 ? 460 : 520;
+    c.drawImage(imgs[0], W / 2 - charSize / 2, charTop, charSize, charSize);
+    y = charTop + charSize;
   } else {
     drawCardFlame(c, W / 2, charTop + 380, d.codes.map(cd => MAJORS[cd].color));
     y = charTop + 560;
+  }
+
+  // ของติดตัวประจำสาขา วางข้างเท้าตัวละคร (ผลผสมได้ 2 ชิ้น ซ้าย-ขวา)
+  if (!noImages && charSize) {
+    const items = (await Promise.all(d.codes.map(code => loadImage(ITEMS[code].image)))).filter(Boolean);
+    const size = 180;
+    const pos = items.length > 1
+      ? [[150, y - 110, -0.14], [W - 150, y - 110, 0.14]]
+      : [[W / 2 + charSize / 2 + 30, y - 120, 0.12]];
+    items.forEach((im, k) => {
+      const [px, py, rot] = pos[k];
+      c.save();
+      c.translate(px, py);
+      c.rotate(rot);
+      c.drawImage(im, -size / 2, -size / 2, size, size);
+      c.restore();
+    });
   }
 
   // คำคม + คำนิยาม + เส้นคั่น
@@ -1170,39 +1195,53 @@ async function makeShareCard(noImages = false) {
   c.fillStyle = "#6a6080";
   c.font = '400 34px "Mali", sans-serif';
   const all = wrapLines(c, d.descs[0], 880);
-  // จำนวนบรรทัดคำอธิบาย: ให้เหลือที่พอสำหรับรายชื่ออาชีพ ไม่ทับท้ายการ์ด
-  const careersH = 120 + d.careers.length * 44;
+  // อาชีพแสดงเป็นป้าย แถวละไม่เกิน 3 อัน จัดกึ่งกลาง
+  c.font = '400 30px "Mali", sans-serif';
+  // จัดแถวตามความกว้างจริง แถวละไม่เกิน 3 อัน
+  const pillW = job => c.measureText(job).width + 52;
+  const rows = [];
+  d.careers.forEach(job => {
+    const last = rows[rows.length - 1];
+    const w = last ? last.reduce((a, j) => a + pillW(j) + 16, 0) + pillW(job) : Infinity;
+    if (last && last.length < 3 && w <= 960) last.push(job);
+    else rows.push([job]);
+  });
+  // แถวสุดท้ายเหลืออันเดียว ดึงจากแถวก่อนหน้ามาเพิ่มให้สมดุล
+  if (rows.length > 1 && rows[rows.length - 1].length === 1 && rows[rows.length - 2].length === 3) {
+    rows[rows.length - 1].unshift(rows[rows.length - 2].pop());
+  }
+  const careersH = 80 + rows.length * 76;
   const maxL = Math.max(2, Math.min(4, Math.floor((H - 150 - careersH - 20 - y) / 56)));
   const shown = all.slice(0, maxL);
   if (all.length > maxL) shown[maxL - 1] = shown[maxL - 1].replace(/\s*\S{0,3}$/, "") + "…";
+  c.fillStyle = "#6a6080";
+  c.font = '400 34px "Mali", sans-serif';
   shown.forEach(line => { c.fillText(line, W / 2, y); y += 56; });
 
-  // เส้นทางอาชีพ + รูปท่าที่ 2
-  const by = y + 20;
-  c.textAlign = "left";
-  c.fillStyle = d.color;
-  c.fillRect(110, by, 7, 70 + d.careers.length * 44);
+  let by = y + 30;
   c.fillStyle = deep;
   c.font = '600 42px "Kodchasan", sans-serif';
-  c.fillText("เส้นทางอาชีพที่เหมาะกับคุณ", 140, by + 44);
-  c.fillStyle = "#5d5470";
-  c.font = '400 32px "Mali", sans-serif';
-  d.careers.forEach((job, i) => c.fillText(job, 140, by + 100 + i * 44, 560));
-
-  // มุมขวาล่าง: ของติดตัวประจำสาขา (ผลผสมได้ 2 ชิ้น)
-  if (!noImages) {
-    const items = (await Promise.all(d.codes.map(code => loadImage(ITEMS[code].image)))).filter(Boolean);
-    const pair = items.length > 1;
-    const size = pair ? 190 : 230;
-    const cy = by + careersH / 2;
-    items.forEach((im, k) => {
-      c.save();
-      c.translate(W - 200 + (pair ? (k ? 60 : -60) : 0), cy + (pair ? (k ? 45 : -45) : 0));
-      c.rotate(k ? 0.14 : -0.1);
-      c.drawImage(im, -size / 2, -size / 2, size, size);
-      c.restore();
+  c.fillText("เส้นทางอาชีพที่เหมาะกับคุณ", W / 2, by + 30);
+  by += 70;
+  c.font = '400 30px "Mali", sans-serif';
+  rows.forEach(row => {
+    const ws = row.map(job => c.measureText(job).width + 52);
+    const total = ws.reduce((a, b) => a + b, 0) + (row.length - 1) * 16;
+    let x = W / 2 - total / 2;
+    row.forEach((job, i) => {
+      c.fillStyle = hexA(d.color, 0.2);
+      roundRect(c, x, by, ws[i], 58, 29); // วาดพื้นป้าย (roundRect เติมสีให้แล้ว)
+      c.strokeStyle = hexA(d.color, 0.55);
+      c.lineWidth = 2;
+      c.stroke();
+      c.fillStyle = deep;
+      c.textAlign = "left";
+      c.fillText(job, x + 26, by + 40);
+      c.textAlign = "center";
+      x += ws[i] + 16;
     });
-  }
+    by += 76;
+  });
 
   // ท้ายการ์ด
   c.textAlign = "center";
@@ -1329,13 +1368,134 @@ async function openShareCard() {
 // ฉากหลังเป็นภาพที่กลุ่มวาด (images/bg.webp)
 // เลื่อนเมาส์/เอียงนิ้วแล้วภาพขยับตามเล็กน้อย ให้ดูมีมิติ (parallax)
 function buildWorld() {
-  const bg = document.getElementById("worldBg");
-  if (!bg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  // ก๊อปภาพไปทำชั้นสีเทา (เปลี่ยนสีด้วยการจางชั้นบน ลื่นกว่าใช้ filter บนมือถือ)
+  const gray = document.getElementById("worldGray");
+  document.querySelectorAll("#worldColor .world__bg").forEach(img => {
+    const copy = img.cloneNode(true);
+    copy.removeAttribute("id");
+    copy.dataset.mirror = img.id;
+    gray.appendChild(copy);
+  });
+  layoutWorld();
+  window.addEventListener("resize", () => layoutWorld(true));
+  if (REDUCED_MOTION) return;
+  const layers = document.querySelectorAll(".world__layer");
   window.addEventListener("pointermove", e => {
     const x = (e.clientX / window.innerWidth - 0.5) * -24;
     const y = (e.clientY / window.innerHeight - 0.5) * -14;
-    bg.style.transform = `translate(${x}px, ${y}px)`;
+    layers.forEach(l => { l.style.transform = `translate3d(${x}px, ${y}px, 0)`; });
   });
+}
+
+// ให้ภาพในชั้นสีเทาตรงกับชั้นสีจริงเสมอ
+function syncGray() {
+  document.querySelectorAll("[data-mirror]").forEach(copy => {
+    const src = document.getElementById(copy.dataset.mirror);
+    if (src.getAttribute("src") && copy.getAttribute("src") !== src.getAttribute("src")) copy.src = src.getAttribute("src");
+    copy.className = src.className;
+  });
+}
+
+/* ---------- 7.1 กล้องฉากหลัง ----------
+   ฉากหลังเปลี่ยนไปตามบท: กล้องซูม/เลื่อนไปยังมุมต่าง ๆ ของเมือง
+   fx, fy = จุดในภาพที่อยากให้อยู่กลางจอ (0 = ซ้าย/บน, 1 = ขวา/ล่าง)  z = ซูม */
+const REDUCED_MOTION = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const VIEWS = {
+  wide: { fx: 0.5, fy: 0.85, z: 1 },
+  sky: { fx: 0.74, fy: 0, z: 2.1 },          // ฉากเปิด: ซูมไปที่ท้องฟ้าส่วนบนของภาพที่กลุ่มวาด
+  ch1: { fx: 0.5, fy: 0.7, z: 1.08 },      // ตื่นขึ้นกลางเมือง
+  ch2: { fx: 0.14, fy: 0.62, z: 1.5 },     // ถนนฝั่งหอดินสอ
+  ch3: { fx: 0.5, fy: 0.6, z: 1.3 },       // เดินเข้าย่าน
+  ch4: { fx: 0.62, fy: 0.56, z: 1.45 },    // ผ่านประตูไปฝั่งหุ่นยนต์/ตู้เกม
+  ch5: { fx: 0.36, fy: 0.72, z: 1.22 },    // เวทีเทศกาล
+  // บทที่ 3 แยกตามย่านของแต่ละสาขา
+  DGA: { fx: 0.1, fy: 0.55, z: 1.6 },
+  DGD: { fx: 0.93, fy: 0.55, z: 1.6 },
+  IGD: { fx: 0.6, fy: 0.55, z: 1.6 },
+  AFX: { fx: 0.79, fy: 0.5, z: 1.6 },
+  DEN: { fx: 0.36, fy: 0.68, z: 1.6 },
+  // ฉากลานบทที่ 3 (bg-ch3): ตึก 5 หลังเรียงจากซ้ายไปขวา
+  ch3plaza: { fx: 0.5, fy: 0.62, z: 1 },
+  ch3_DGA: { fx: 0.178, fy: 0.56, z: 1.6 },   // ดินสอ
+  ch3_DGD: { fx: 0.315, fy: 0.56, z: 1.6 },   // ตึกสีครีมสีไหลย้อย
+  ch3_DEN: { fx: 0.5, fy: 0.6, z: 1.6 },      // เต็นท์ลายส้ม
+  ch3_IGD: { fx: 0.68, fy: 0.56, z: 1.6 },    // ตู้เกมหุ่นยนต์
+  ch3_AFX: { fx: 0.833, fy: 0.58, z: 1.6 },   // โรงหนัง
+};
+// ถ้ากลุ่มวาดฉากของบทนั้นเพิ่ม วางไฟล์ตามชื่อนี้ใน images/ เกมจะใช้รูปนั้นแทนการซูมฉากเดิม
+const CHAPTER_BG = {
+  2: "images/bg-ch2.webp",
+  3: "images/bg-ch3.webp",
+  4: "images/bg-ch4.webp",
+  5: "images/bg-ch5.webp",
+};
+const cam = { view: VIEWS.wide, sky: false, w: 0, h: 0 };
+
+// ขนาดภาพให้คลุมเต็มจอเสมอ (16:9 เผื่อขอบไว้ให้ parallax)
+function layoutWorld(instant) {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  cam.w = Math.max(vw, vh * 16 / 9) * 1.08;
+  cam.h = cam.w * 9 / 16;
+  if (cam.h < vh * 1.08) { cam.h = vh * 1.08; cam.w = cam.h * 16 / 9; }
+  document.querySelectorAll(".world__bg").forEach(img => {
+    img.style.width = cam.w + "px";
+    img.style.height = cam.h + "px";
+  });
+  applyCam(instant ? 0 : null);
+}
+
+function applyCam(dur) {
+  const el = document.getElementById("worldCam");
+  if (!el) return;
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const v = cam.sky ? VIEWS.sky : cam.view, W = cam.w * v.z, H = cam.h * v.z, m = 14;
+  let x = vw / 2 - v.fx * W;
+  let y = vh * 0.55 - v.fy * H;
+  x = Math.min(-m, Math.max(vw - W + m, x));
+  y = Math.min(-m, Math.max(vh - H + m, y));
+  if (dur != null || REDUCED_MOTION) document.getElementById("world").style.setProperty("--cam-dur", (REDUCED_MOTION ? 0 : dur) + "s");
+  el.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${v.z})`;
+  document.getElementById("world").classList.toggle("is-sky", cam.sky);
+}
+
+function setView(name, dur = 1.8) {
+  cam.view = VIEWS[name] || VIEWS.wide;
+  applyCam(dur);
+  // แสงไฟเทศกาลเฉพาะบทที่ 5
+  document.getElementById("world").classList.toggle("fx-festival", name === "ch5");
+}
+
+function setSky(on, dur) {
+  cam.sky = on;
+  applyCam(dur);
+}
+
+// ใช้ฉากที่วาดเพิ่มของบทนั้น (ถ้ามี) ไม่มีก็ใช้ฉากเดิม
+const bgCache = {};
+function setChapterBg(ch) {
+  const alt = document.getElementById("worldBgAlt");
+  const src = CHAPTER_BG[ch];
+  if (!src) { alt.classList.remove("is-on"); syncGray(); return; }
+  const use = ok => {
+    if (!ok) { alt.classList.remove("is-on"); syncGray(); return; }
+    alt.src = src;
+    alt.classList.add("is-on");
+    syncGray();
+    setView(ch === 3 ? "ch3plaza" : "wide"); // มีฉากใหม่แล้ว ไม่ต้องซูม
+  };
+  if (src in bgCache) return use(bgCache[src]);
+  const im = new Image();
+  im.onload = () => { bgCache[src] = true; use(true); };
+  im.onerror = () => { bgCache[src] = false; use(false); };
+  im.src = src;
+}
+
+// กระพริบมืดสั้น ๆ ตอนเปลี่ยนบท ให้รู้สึกว่าเปลี่ยนฉาก
+function sceneCut() {
+  const fx = document.getElementById("worldFx");
+  fx.classList.remove("is-cut");
+  void fx.offsetWidth;
+  fx.classList.add("is-cut");
 }
 
 function mix(a, b, t) {
@@ -1400,6 +1560,7 @@ function enableTapAnywhere() {
 
 const SCREENS = {
   intro() {
+    setView("wide", 0);
     flame.setMood("wow");
     say("อ๊ะ! สีหายไปหมดแล้ว!");
     render(`
@@ -1423,6 +1584,9 @@ const SCREENS = {
 
   chapter(step) {
     const ch = CHAPTERS[step.ch];
+    sceneCut();
+    setView("ch" + step.ch, 2.2);
+    setChapterBg(step.ch);
     flame.pulse(0.6);
     flame.setMood(ch.mood);
     say(ch.say);
@@ -1454,6 +1618,9 @@ const SCREENS = {
 
   district(step) {
     const d = DISTRICTS[step.code];
+    const alt = document.getElementById("worldBgAlt");
+    if (!alt.classList.contains("is-on")) setView(step.code, 1.6);
+    else if (alt.src.includes("bg-ch3")) setView("ch3_" + step.code, 1.6);   // แพนกล้องไปที่ตึกของสาขา
     const m = MAJORS[step.code];
     const options = shuffle(d.options.map((o, i) => i));
     flame.setMood("happy");
@@ -1492,6 +1659,8 @@ const SCREENS = {
   },
 
   passport() {
+    setView("wide", 1.6);
+    setChapterBg(0);
     state.form = {};
     passportStep(0);
   },
@@ -1526,7 +1695,7 @@ const SCREENS = {
     flame.setMood("excited");
     say(nick ? `นี่แหละ ตัวตนของ${nick}!` : "นี่แหละ ตัวตนของเธอ!");
 
-    // มุมขวาล่าง: ของติดตัวประจำสาขา (ผลผสมได้ 2 ชิ้น)
+    // ของติดตัวประจำสาขา วางข้างตัวละคร (ผลผสมได้ 2 ชิ้น)
     const items = d.codes.map(c => `<img class="poster__item" src="${ITEMS[c].image}" alt="${ITEMS[c].name}">`).join("");
     const main = d.codes.map(c => `<img class="poster__char" src="${MAJORS[c].image}" alt="ตัวละคร ${MAJORS[c].name}">`).join("");
 
@@ -1534,18 +1703,18 @@ const SCREENS = {
       <article class="poster" style="--c:${d.color}">
         ${nick ? `<p class="poster__nick">ไฟของ ${esc(nick)} คือ</p>` : ""}
         <h2 class="poster__title">${titleHTML(d.title)}</h2>
-        <div class="poster__chars${d.mixed ? " is-pair" : ""}">${main}</div>
+        <div class="poster__chars${d.mixed ? " is-pair" : ""}">${main}
+          <div class="poster__items${d.codes.length > 1 ? " is-pair" : ""}">${items}</div>
+        </div>
         <p class="poster__quote">“${d.quote}”</p>
         <p class="poster__keys">${d.keywords.join(" · ")}</p>
         <hr class="poster__line">
         ${d.descs.map(t => `<p class="poster__desc">${t}</p>`).join("")}
         <div class="poster__bottom">
-          <div class="poster__careers">
-            <h3>เส้นทางอาชีพที่เหมาะกับคุณ</h3>
-            <ul>${d.careers.map(c => `<li>${c}</li>`).join("")}</ul>
-            <p class="poster__major">เรียนได้ที่ สาขา ${d.majors.join(" / ")}</p>
-          </div>
-          <div class="poster__items${d.codes.length > 1 ? " is-pair" : ""}">${items}</div>
+          <h3 class="poster__careers-title">เส้นทางอาชีพที่เหมาะกับคุณ</h3>
+          <div class="poster__careers">${careerRows(d.careers).map(row =>
+            `<div class="poster__row">${row.map(c => `<span class="career">${c}</span>`).join("")}</div>`).join("")}</div>
+          <p class="poster__major">เรียนได้ที่ สาขา ${d.majors.join(" / ")}</p>
         </div>
       </article>
 
@@ -1994,25 +2163,37 @@ function showCover() {
   coverEl.hidden = false;
   coverEl.classList.remove("is-leaving");
   document.getElementById("world").classList.remove("is-draining");
+  setChapterBg(0);
+  setSky(false, 0);
+  setView("wide", 0);
   setColorAmount(1); // หน้าปก: เมืองยังมีสีครบ
   say("");
   buildCover();
 }
 
-// กดเริ่ม: สีไหลหายไปจากเมือง แล้วเข้าสู่เกม
+// กดเริ่ม: กล้องเงยขึ้นฟ้า สีไหลหายไปจากเมือง แล้วค่อย ๆ ก้มลงมาที่เมืองสีเทา
+let starting = false;
 document.getElementById("coverStart").addEventListener("click", () => {
+  if (starting) return;
+  starting = true;
   sound.init();
   sound.drain();
   const world = document.getElementById("world");
   world.classList.add("is-draining");
   coverEl.classList.add("is-leaving");
   setColorAmount(0);
+  setSky(true, 1.6);                       // 1) เงยขึ้นฟ้า
+  setTimeout(() => { coverEl.hidden = true; }, 700);
   setTimeout(() => {
-    coverEl.hidden = true;
+    sound.whoosh(0, 2, 2200, 400, 0.07);
+    setSky(false, 2.8);                    // 2) ก้มลงมาที่เมือง (ช้า ๆ นุ่ม ๆ)
+  }, 2500);
+  setTimeout(() => {
     document.body.classList.remove("on-cover");
     world.classList.remove("is-draining");
-    start();
-  }, 2300);
+    starting = false;
+    start();                               // 3) เข้าเกม ตอนกล้องใกล้ถึงเมือง
+  }, 4300);
 });
 
 // ปุ่มที่มี data-next กดแล้วไปต่อ
